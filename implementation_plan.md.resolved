@@ -1,0 +1,31 @@
+# Implementation Plan: Refactoring Hackapizza Orchestrator to use `HackapizzaClient`
+
+The goal is to adopt the new [server_client.py](file:///c:/Users/carlo/Hackapizza/agents_v2/server_client.py) component across the application for a cleaner and more standardized way to interact with the game's API and MCP tools.
+
+## Proposed Changes
+
+### 1. [orchestrator.py](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py)
+We will replace all ad-hoc `aiohttp` calls in [orchestrator.py](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py) with `HackapizzaClient` methods.
+
+#### [MODIFY] [orchestrator.py](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py)
+- **Imports**: Add `from server_client import HackapizzaClient`.
+- **Global Client**: Add `game_client: HackapizzaClient | None = None`.
+- **[get_current_inventory](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#48-60)**:
+  - Replace raw `aiohttp` GET with `await game_client.get_restaurant()`.
+  - Extract and return [inventory](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#48-60).
+- **[send_prepare_command](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#61-74)**:
+  - Replace raw POST with `await game_client.prepare_dish(dish_name)`.
+- **[submit_bids_to_server](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#128-149)**:
+  - Remap payload: `{"ingredient": b.ingredient, "quantity": 1, "bid": b.price}`. Note the key change from `price` to [bid](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#128-149) as expected by Hackapizza 2.0.
+  - Call `await game_client.closed_bid(bids)`.
+- **[send_menu_to_server](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#150-163)**:
+  - Remap `dishes` list to `items` list of dicts: `[{"name": d, "price": 10.0} for d in dishes]` to satisfy the signature `lista di {name: str, price: float}`.
+  - Call `await game_client.save_menu(items)`.
+- **[listen_once_and_exit_on_drop](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#333-339)**:
+  - Wrap the [listen_once(session)](file:///c:/Users/carlo/Hackapizza/agents_v2/orchestrator.py#320-329) call within `async with HackapizzaClient(...) as client:` assigning it to `global game_client`. This will ensure the context manager handles the HTTP session correctly while keeping the Event Stream session separate to avoid timeout issues.
+
+## Verification Plan
+
+### Manual Verification
+- Since we do not have a live mock server configuration provided, the main verification step is ensuring syntax correctness, verifying the signatures align with [server_client.py](file:///c:/Users/carlo/Hackapizza/agents_v2/server_client.py), and running `python orchestrator.py` to ensure it boots without immediately crashing due to import errors or context manager failures.
+- We can also use [explore.py](file:///c:/Users/carlo/Hackapizza/agents_v2/explore.py) to test if [server_client.py](file:///c:/Users/carlo/Hackapizza/agents_v2/server_client.py) communicates properly with the endpoint if we have a valid `TEAM_API_KEY`.
